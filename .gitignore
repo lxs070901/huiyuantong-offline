@@ -1,0 +1,17 @@
+# macOS
+.DS_Store
+
+# 本地环境缓存（浏览器调试、npm 缓存、playwright 浏览器）
+.edge-profile/
+.npm-cache/
+.pw-browsers/
+.vite/
+
+# 依赖
+node_modules/
+
+# HBuilderX 构建产物。
+# 保留 app/unpackage/res/：里面是 manifest.json 引用的 App 图标，
+# 忽略掉的话克隆下来云打包会缺图标。
+app/unpackage/*
+!app/unpackage/res/

@@ -1,0 +1,41 @@
+{
+    "name" : "洗车店会员",
+    "appid" : "",
+    "description" : "洗车店会员管理（纯离线，数据只存这台手机）",
+    "versionName" : "0.0.1",
+    "versionCode" : "100",
+    "transformPx" : false,
+    "app-plus" : {
+        "usingComponents" : true,
+        "nvueStyleCompiler" : "uni-app",
+        "compilerVersion" : 3,
+        "splashscreen" : {
+            "alwaysShowBeforeRender" : true,
+            "waiting" : true,
+            "autoclose" : true,
+            "delay" : 0
+        },
+        "modules" : {
+            "SQLite" : {}
+        },
+        "distribute" : {
+            "android" : {
+                "permissions" : [],
+                "minSdkVersion" : 23,
+                "targetSdkVersion" : 33
+            },
+            "icons" : {
+                "android" : {
+                    "hdpi" : "unpackage/res/icons/72x72.png",
+                    "xhdpi" : "unpackage/res/icons/96x96.png",
+                    "xxhdpi" : "unpackage/res/icons/144x144.png",
+                    "xxxhdpi" : "unpackage/res/icons/192x192.png"
+                }
+            },
+            "ios" : {
+                "dSYMs" : false
+            }
+        }
+    },
+    "vueVersion" : "3"
+}
