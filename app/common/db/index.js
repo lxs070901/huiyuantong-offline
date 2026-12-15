@@ -214,6 +214,15 @@ async function seedIfEmpty() {
   await setSetting('shop_id', String(SHOP_ID))
 }
 
+// 旧版 Excel 导入把「长期」「-」等文字直接写进了 expire_at。这类值不是日期，
+// 会让 activeCards / cardBoard 的日期比较把它当成已过期（列表显示「无卡」）。
+// 这里统一清成空，按长期有效处理；日期格式的过期时间原样不动。
+async function repairImportedExpiry() {
+  const bad = model.cards.filter((c) => c.expire_at && !/^\d{4}-\d{2}-\d{2}/.test(String(c.expire_at).trim()))
+  if (!bad.length) return
+  await commit(bad.map((c) => ({ table: 'cards', row: Object.assign({}, c, { expire_at: '' }) })))
+}
+
 async function boot() {
   if (sqlite.sqliteAvailable()) {
     mode = 'sqlite'
@@ -238,6 +247,7 @@ async function boot() {
     await seedIfEmpty()
     if (!saved) webSave(model)
   }
+  await repairImportedExpiry()
   booted = true
   console.info(`[db] 就绪（${mode === 'sqlite' ? '手机本地 SQLite' : '浏览器调试存储'}），店铺：${(model.shops[0] || {}).name || '-'}`)
 }

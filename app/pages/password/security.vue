@@ -1,11 +1,5 @@
 <template>
   <view class="page-pad">
-    <view class="card intro" v-if="!(mode === 'recover' && !hasSecurity)">
-      <view class="intro-title">{{ mode === 'recover' ? '答对两个问题就能重设密码' : '先给自己留两道只有你知道的题' }}</view>
-      <view class="intro-sub" v-if="mode === 'recover'">答对下面两个问题，就能重设登录密码。答案不用一模一样，大小写和空格不影响。</view>
-      <view class="intro-sub" v-else>问题由你自己出，答案也只有你知道。以后忘记密码，就靠它们找回来，请写清楚并记牢。</view>
-    </view>
-
     <!-- 没设过密保问题（找回模式） -->
     <view class="card" v-if="mode === 'recover' && !hasSecurity">
       <view class="warn">这台手机还没有设置密保问题，无法找回密码。</view>
@@ -19,11 +13,11 @@
         <view class="field-label">密保问题一</view>
         <input class="input" v-model="q1" maxlength="24" placeholder="如：你的出生城市是哪里" />
         <view class="field-label">问题一的答案</view>
-        <input class="input" v-model="answer1" maxlength="20" placeholder="只有你知道，越短越好记" />
+        <input class="input" v-model="answer1" maxlength="20" />
         <view class="field-label">密保问题二</view>
         <input class="input" v-model="q2" maxlength="24" placeholder="如：你第一辆车的车牌尾号" />
         <view class="field-label">问题二的答案</view>
-        <input class="input" v-model="answer2" maxlength="20" placeholder="只有你知道，越短越好记" />
+        <input class="input" v-model="answer2" maxlength="20" />
       </view>
 
       <!-- 找回模式：显示店长自己设的题，同时设新密码 -->

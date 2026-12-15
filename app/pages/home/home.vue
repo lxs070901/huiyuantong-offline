@@ -205,7 +205,7 @@ function openMember(id) {
 .member-row { display: flex; align-items: center; padding: 22rpx 0; border-bottom: 2rpx solid #f1f4f8; }
 .member-row:last-child { border-bottom: none; }
 .avatar { width: 76rpx; height: 76rpx; border-radius: 50%; background: #eaf1ff; color: #1a6ff0; text-align: center; line-height: 76rpx; font-weight: 700; margin-right: 20rpx; }
-.head-logo { width: 96rpx; height: 96rpx; border-radius: 22rpx; margin-left: 16rpx; }
+.head-logo { width: 96rpx; height: 96rpx; border-radius: 22rpx; display: block; margin-left: 16rpx; }
 .shop-name { font-size: 44rpx; font-weight: 700; margin-top: 6rpx; }
 .big-actions { display: flex; gap: 24rpx; margin: 28rpx 32rpx 0; }
 .big-btn { flex: 1; height: 168rpx; border-radius: 24rpx; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; }

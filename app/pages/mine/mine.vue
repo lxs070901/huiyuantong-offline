@@ -75,7 +75,7 @@
     </view>
 
     <view class="logout" @tap="logout">退出登录</view>
-    <view class="ver">{{ appName }} v{{ version }}（{{ buildTag }}）· 离线版（无网络功能）</view>
+    <view class="ver">v{{ version }}</view>
   </view>
 </template>
 
@@ -89,9 +89,8 @@ import { SHOP_NAME } from '../../common/schema'
 import { money, plainMoney, dt } from '../../common/format'
 import { remainText } from '../../common/lock'
 
-import { APP_VERSION, BUILD_TAG } from '../../common/version'
+import { APP_VERSION } from '../../common/version'
 const version = APP_VERSION
-const buildTag = BUILD_TAG
 const lockEnabled = ref(true)
 const lockInfo = ref({})
 const lastExport = ref('')
@@ -103,9 +102,6 @@ const shopName = computed(() => {
   const s = currentShop()
   return (s && s.name) || SHOP_NAME
 })
-
-// 登录页标题用门店名，这里也跟着店名走
-const appName = computed(() => shopName.value + '会员')
 
 const lockHint = computed(() => {
   const info = lockInfo.value || {}
@@ -180,7 +176,7 @@ function logout() {
 <style scoped>
 .page { padding: 24rpx 32rpx 60rpx; }
 .head { display: flex; align-items: center; background: linear-gradient(135deg, #1552b8, #1a6ff0); border-radius: 24rpx; padding: 32rpx; color: #fff; }
-.logo { width: 104rpx; height: 104rpx; border-radius: 24rpx; background: #fff; margin-right: 24rpx; }
+.logo { width: 104rpx; height: 104rpx; border-radius: 24rpx; display: block; margin-right: 24rpx; }
 .name { font-size: 38rpx; font-weight: 700; }
 .sub { font-size: 24rpx; opacity: 0.86; margin-top: 6rpx; }
 .group { margin: 24rpx 0 0; padding: 8rpx 28rpx; }

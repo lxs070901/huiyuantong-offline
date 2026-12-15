@@ -398,14 +398,119 @@ function entryText(entries, name) {
 }
 
 /* ---------------- xlsx 读取 ---------------- */
-export function parseXlsx(bytes) {
+
+function normalizePath(p) {
+  const out = []
+  for (const seg of String(p || '').replace(/\\/g, '/').split('/')) {
+    if (!seg || seg === '.') continue
+    if (seg === '..') out.pop()
+    else out.push(seg)
+  }
+  return out.join('/')
+}
+
+function zipIndex(entries) {
+  const map = new Map()
+  for (const e of entries) map.set(normalizePath(e.name), e)
+  return map
+}
+
+const BUILTIN_DATE_IDS = new Set([
+  14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
+  45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58
+])
+
+function isDateFormat(numFmtId, code) {
+  if (BUILTIN_DATE_IDS.has(numFmtId)) return true
+  const c = String(code || '')
+    .replace(/"[^"]*"/g, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\\./g, '')
+  return /[ymdhs]/i.test(c) && !/[#?]/.test(c)
+}
+
+// 每个单元格样式下标（cellXfs）是不是日期格式
+function buildDateStyles(entries) {
+  const styles = entryText(entries, 'xl/styles.xml')
+  if (!styles) return []
+  const numFmts = {}
+  const nfRe = /<numFmt\b[^>]*>/g
+  let m
+  while ((m = nfRe.exec(styles))) {
+    const id = /\bnumFmtId="(\d+)"/.exec(m[0])
+    const code = /\bformatCode="([^"]*)"/.exec(m[0])
+    if (id && code) numFmts[id[1]] = xmlUnescape(code[1])
+  }
+  const xfs = []
+  const block = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles)
+  if (block) {
+    const xfRe = /<xf\b[^>]*\/?>/g
+    let x
+    while ((x = xfRe.exec(block[1]))) {
+      const id = /\bnumFmtId="(\d+)"/.exec(x[0])
+      xfs.push(id ? Number(id[1]) : 0)
+    }
+  }
+  return xfs.map((id) => isDateFormat(id, numFmts[String(id)] || ''))
+}
+
+/** 列出工作簿里的工作表：[{ name, sheetPath }]（隐藏的也列出来） */
+export function listSheets(bytes) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
   const entries = zipEntries(u8)
-  const sheetName = entries.filter((e) => /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name)).sort()[0]
-  if (!sheetName) throw new Error('这个 xlsx 里没有工作表')
-  const sheetXml = fromUtf8(sheetName.data, 0, sheetName.data.length)
+  const byName = zipIndex(entries)
+  const relMap = new Map()
+  const relsText = entryText(entries, 'xl/_rels/workbook.xml.rels')
+  if (relsText) {
+    const relRe = /<Relationship\b[^>]*>/g
+    let m
+    while ((m = relRe.exec(relsText))) {
+      const id = /\bId="([^"]+)"/.exec(m[0])
+      const target = /\bTarget="([^"]+)"/.exec(m[0])
+      if (!id || !target) continue
+      const raw = target[1]
+      const p = raw.charAt(0) === '/' ? normalizePath(raw) : normalizePath('xl/' + raw)
+      relMap.set(id[1], p)
+    }
+  }
+  const out = []
+  const wbText = entryText(entries, 'xl/workbook.xml')
+  if (wbText) {
+    const sheetRe = /<sheet\b[^>]*>/g
+    let m
+    let ordinal = 0
+    while ((m = sheetRe.exec(wbText))) {
+      ordinal += 1
+      const nameM = /\bname="([^"]*)"/.exec(m[0])
+      const ridM = /\br:id="([^"]+)"/.exec(m[0])
+      let sheetPath = ridM ? relMap.get(ridM[1]) : ''
+      if (!sheetPath || !byName.has(sheetPath)) sheetPath = `xl/worksheets/sheet${ordinal}.xml`
+      if (!byName.has(sheetPath)) continue
+      out.push({ name: nameM ? xmlUnescape(nameM[1]) : `工作表${ordinal}`, sheetPath })
+    }
+  }
+  // 有些文件没有 workbook.xml（或 rels 对不上），按文件名兜底
+  if (!out.length) {
+    for (const e of entries) {
+      const n = normalizePath(e.name)
+      const m = /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(n)
+      if (m) out.push({ name: `工作表${m[1]}`, sheetPath: n })
+    }
+    out.sort((a, b) => Number(/(\d+)\.xml$/.exec(a.sheetPath)[1]) - Number(/(\d+)\.xml$/.exec(b.sheetPath)[1]))
+  }
+  return out
+}
 
-  // sharedStrings
+/** 读指定工作表，返回二维数组（行号按 <row r> 对齐，空行补 []） */
+export function readSheetRows(bytes, sheetPath) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+  const entries = zipEntries(u8)
+  const byName = zipIndex(entries)
+  const sheet = byName.get(normalizePath(sheetPath))
+  if (!sheet) throw new Error('这个 xlsx 里没有这张工作表')
+  const sheetXml = fromUtf8(sheet.data, 0, sheet.data.length)
+
+  // sharedStrings（富文本 <r><t> 拼起来）
   const shared = []
   const ssXml = entryText(entries, 'xl/sharedStrings.xml')
   if (ssXml) {
@@ -420,40 +525,89 @@ export function parseXlsx(bytes) {
     }
   }
 
+  const dateStyles = buildDateStyles(entries)
   const rows = []
-  const rowRe = /<row\b[^>]*>([\s\S]*?)<\/row>/g
+  const rowRe = /<row\b([^>]*?)\/>|<row\b([^>]*)>([\s\S]*?)<\/row>/g
   let rm
   while ((rm = rowRe.exec(sheetXml))) {
+    const rowAttrs = rm[1] !== undefined ? rm[1] : rm[2]
+    const inner = rm[3] || ''
+    const rM = /\br="(\d+)"/.exec(rowAttrs || '')
+    const rowIndex = rM ? Number(rM[1]) - 1 : rows.length
+    while (rows.length <= rowIndex) rows.push([])
     const row = []
-    const cRe = /<c\b([^>]*)\/>|<c\b([^>]*)>([\s\S]*?)<\/c>/g
+    let next = 0
+    const cRe = /<c\b([^>]*?)\/>|<c\b([^>]*)>([\s\S]*?)<\/c>/g
     let cm
-    while ((cm = cRe.exec(rm[1]))) {
-      const attrs = cm[1] || cm[2] || ''
-      const inner = cm[3] || ''
-      const refM = /\br="([A-Z]+\d+)"/.exec(attrs)
-      const idx = refM ? colIndex(refM[1]) : row.length
+    while ((cm = cRe.exec(inner))) {
+      const attrs = (cm[1] !== undefined ? cm[1] : cm[2]) || ''
+      const body = cm[3] || ''
+      const refM = /\br="([A-Za-z]+\d+)"/.exec(attrs)
+      const idx = refM ? colIndex(refM[1]) : next
+      next = idx + 1
       const typeM = /\bt="([^"]+)"/.exec(attrs)
       const t = typeM ? typeM[1] : ''
+      const sm = /\bs="(\d+)"/.exec(attrs)
+      const isDate = !!(sm && dateStyles[Number(sm[1])])
       let val = ''
       if (t === 's') {
-        const vm = /<v>([\s\S]*?)<\/v>/.exec(inner)
+        const vm = /<v>([\s\S]*?)<\/v>/.exec(body)
         val = vm ? shared[Number(vm[1])] || '' : ''
       } else if (t === 'inlineStr') {
-        const tm = /<t\b[^>]*>([\s\S]*?)<\/t>/.exec(inner)
-        val = tm ? xmlUnescape(tm[1]) : ''
-      } else if (t === 'str') {
-        const vm = /<v>([\s\S]*?)<\/v>/.exec(inner)
+        const parts = []
+        const tRe = /<t\b[^>]*>([\s\S]*?)<\/t>/g
+        let tm
+        while ((tm = tRe.exec(body))) parts.push(xmlUnescape(tm[1]))
+        val = parts.join('')
+      } else if (t === 'str' || t === 'd') {
+        const vm = /<v>([\s\S]*?)<\/v>/.exec(body)
         val = vm ? xmlUnescape(vm[1]) : ''
       } else {
-        const vm = /<v>([\s\S]*?)<\/v>/.exec(inner)
-        val = vm ? Number(vm[1]) : ''
+        const vm = /<v>([\s\S]*?)<\/v>/.exec(body)
+        if (vm) {
+          const n = Number(vm[1])
+          val = isFinite(n) ? n : vm[1].trim()
+          if (isDate && isFinite(n)) {
+            const d = excelDateText(n)
+            if (d) val = d
+          }
+        }
       }
       while (row.length < idx) row.push('')
       row[idx] = val
     }
-    rows.push(row)
+    rows[rowIndex] = row
+  }
+
+  // 合并单元格：把左上角的值填到整个区域（只填空格）
+  const mergeRe = /<mergeCell\b[^>]*\bref="([A-Za-z]+\d+:[A-Za-z]+\d+)"/g
+  let mm
+  while ((mm = mergeRe.exec(sheetXml))) {
+    const [a, b] = mm[1].split(':')
+    const am = /^([A-Za-z]+)(\d+)$/.exec(a)
+    const bm = /^([A-Za-z]+)(\d+)$/.exec(b)
+    if (!am || !bm) continue
+    const c1 = colIndex(am[1]); const r1 = Number(am[2]) - 1
+    const c2 = colIndex(bm[1]); const r2 = Number(bm[2]) - 1
+    const top = (rows[r1] && rows[r1][c1]) || ''
+    if (!top) continue
+    for (let r = r1; r <= Math.min(r2, r1 + 1000); r++) {
+      while (rows.length <= r) rows.push([])
+      const line = rows[r] || []
+      for (let c = c1; c <= Math.min(c2, c1 + 200); c++) {
+        while (line.length < c) line.push('')
+        if (line[c] === '' || line[c] === undefined || line[c] === null) line[c] = top
+      }
+      rows[r] = line
+    }
   }
   return rows
+}
+
+export function parseXlsx(bytes) {
+  const sheets = listSheets(bytes)
+  if (!sheets.length) return []
+  return readSheetRows(bytes, sheets[0].sheetPath)
 }
 
 /** 表头名 → 列号（模糊匹配，忽略空格与括号内容） */
@@ -511,7 +665,23 @@ export function excelDateText(v) {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
 }
 
-/** 单元格值转文本（数字日期先按日期处理） */
+/** 文本日期 → 「YYYY-MM-DD HH:mm:ss」；认不出返回 '' */
+function textDateText(s) {
+  const t = String(s || '').trim()
+  if (!t) return ''
+  if (/^\d{5}(?:\.\d+)?$/.test(t)) return excelDateText(Number(t))
+  const m = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[ T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/.exec(t)
+  if (!m) return ''
+  const mo = Number(m[2])
+  const d = Number(m[3])
+  if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return ''
+  const p = (x) => (String(x).length < 2 ? '0' + x : String(x))
+  const date = `${m[1]}-${p(mo)}-${p(d)}`
+  if (m[4] === undefined) return date + ' 00:00:00'
+  return `${date} ${p(Number(m[4]))}:${p(Number(m[5]))}:${p(Number(m[6] || 0))}`
+}
+
+/** 单元格值转文本（数字日期 / 文本日期先按日期处理） */
 export function cellText(v, isDate) {
   if (v === null || v === undefined) return ''
   if (typeof v === 'number') {
@@ -521,5 +691,10 @@ export function cellText(v, isDate) {
     }
     return String(v)
   }
-  return String(v).trim()
+  const s = String(v).trim()
+  if (isDate && s) {
+    const t = textDateText(s)
+    if (t) return t
+  }
+  return s
 }

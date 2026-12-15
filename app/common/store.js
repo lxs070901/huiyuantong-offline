@@ -13,7 +13,8 @@ import {
   writeBackup, listBackups, readBackup, removeBackup, copyToDownloads, stampName,
   pickXlsx, listPhoneXlsx, readPhoneXlsx, openBackup
 } from './backup'
-import { buildXlsx, parseXlsx, headerIndex, cellText } from './xlsx'
+import { buildXlsx, parseXlsx, readSheetRows } from './xlsx'
+import { buildImportPlan } from './sheetimport'
 
 const ADJUST_ACTIONS = ['login']
 
@@ -63,10 +64,16 @@ function addDaysText(text, days) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 }
 
+// 到期时间只认「YYYY-MM-DD」开头的日期；历史导入带进来的「长期」「-」等文字按长期有效处理
+function expireAllows(exp) {
+  const s = String(exp == null ? '' : exp).trim()
+  if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return true
+  return s.slice(0, 10) >= today()
+}
+
 function activeCards(memberId) {
-  const t = today()
   return model.cards.filter(
-    (c) => c.member_id === memberId && c.status === 1 && (!c.expire_at || c.expire_at >= t)
+    (c) => c.member_id === memberId && c.status === 1 && expireAllows(c.expire_at)
   )
 }
 
@@ -659,12 +666,11 @@ function normalizeService(data) {
 // 会员卡列表：按会员聚合，带有效卡；无卡会员也返回，供「充值划卡」页直接开卡
 export function cardBoard(keyword) {
   const k = String(keyword || '').trim().toLowerCase()
-  const t = today()
   const out = []
   for (const m of model.members) {
     if (isDeleted(m)) continue
     const list = model.cards
-      .filter((c) => c.member_id === m.id && c.status === 1 && (!c.expire_at || c.expire_at >= t))
+      .filter((c) => c.member_id === m.id && c.status === 1 && expireAllows(c.expire_at))
       .sort((a, b) => String(b.opened_at || '').localeCompare(String(a.opened_at || '')) || (a.id < b.id ? 1 : -1))
     if (k) {
       const hay = [m.name, m.phone].concat(plateList(m)).map((x) => String(x || '').toLowerCase())
@@ -846,7 +852,7 @@ export const cards = {
       const card = findById('cards', Number(cardId))
       if (!card) fail('卡不存在')
       if (card.status !== 1) fail('这张卡已停用')
-      if (card.expire_at && card.expire_at < today()) fail('这张卡已过期')
+      if (!expireAllows(card.expire_at)) fail('这张卡已过期')
       const p = payload || {}
       const paidRaw = p.paid_cents
       let paid = paidRaw == null || Number.isNaN(Number(paidRaw)) ? null : Math.trunc(Number(paidRaw))
@@ -884,7 +890,7 @@ export const cards = {
       } else if (card.kind === 'year') {
         const addDays = Number(p.add_days)
         if (!Number.isInteger(addDays) || addDays <= 0 || addDays > 3650) fail('请输入 1–3650 天的续期天数')
-        const baseDate = card.expire_at && card.expire_at > now.slice(0, 10) ? card.expire_at : now.slice(0, 10)
+        const baseDate = card.expire_at && expireAllows(card.expire_at) && card.expire_at > now.slice(0, 10) ? card.expire_at : now.slice(0, 10)
         row = Object.assign({}, card, { expire_at: addDaysText(baseDate, addDays) })
         tx = buildRow('transactions', {
           shop_id: card.shop_id,
@@ -944,7 +950,7 @@ export const cards = {
       if (payModeRaw === 'card') {
         if (!card) fail('卡不存在')
         if (card.status !== 1) fail('这张卡已停用')
-        if (card.expire_at && card.expire_at < today()) fail('这张卡已过期')
+        if (!expireAllows(card.expire_at)) fail('这张卡已过期')
       }
       let memberId = card ? card.member_id : Number(payload && payload.member_id)
       if (payModeRaw === 'cash' && !memberId) fail('找不到会员')
@@ -1068,7 +1074,7 @@ export const cards = {
       const card = findById('cards', Number(cardId))
       if (!card) fail('卡不存在')
       if (card.status === 1) fail('这张卡还在使用中')
-      if (card.expire_at && card.expire_at < today()) fail('这张卡已经过期，不能恢复，请重新开卡')
+      if (!expireAllows(card.expire_at)) fail('这张卡已经过期，不能恢复，请重新开卡')
       const row = Object.assign({}, card, { status: 1 })
       await commit([
         { table: 'cards', row },
@@ -1404,81 +1410,30 @@ export function parseClipboardSheet(text) {
   )
 }
 
-export function parseMemberSheet(rows) {
-  if (!Array.isArray(rows) || !rows.length) return []
-  // 表头不一定在第一行（有的文件上面有空行或标题行），往下找最多 5 行
-  let headRow = 0
-  for (let i = 0; i < Math.min(5, rows.length); i++) {
-    const r = rows[i] || []
-    if (headerIndex(r, ['用户名', '姓名', '会员姓名']) >= 0 || headerIndex(r, ['手机号', '手机', '电话']) >= 0) {
-      headRow = i
-      break
+/** 把已解析的二维表转成可入库的会员/卡（老接口，保留给备份恢复） */
+export function parseMemberSheet(rows, opts) {
+  return buildImportPlan(rows, opts || {}).entries
+}
+
+/** 导入向导用：只算计划（标出已存在的手机号），不写库 */
+export function planImport(rows, opts = {}) {
+  return run(async () => {
+    const plan = buildImportPlan(rows, opts || {})
+    const exists = new Set()
+    for (const e of plan.entries) {
+      if (e.phone && model.members.some((m) => m.phone === e.phone && !isDeleted(m))) exists.add(e.phone)
     }
-  }
-  const head = rows[headRow] || []
-  const idx = {
-    name: headerIndex(head, ['用户名', '姓名', '会员姓名']),
-    phone: headerIndex(head, ['手机号', '手机', '电话']),
-    kind: headerIndex(head, ['卡类型', '会员类型']),
-    times: headerIndex(head, ['计次卡剩余次数', '剩余次数', '洗车次数']),
-    balance: headerIndex(head, ['储值卡余额', '余额']),
-    gift: headerIndex(head, ['赠金金额', '赠送金额']),
-    opened: headerIndex(head, ['开卡时间', '开始时间']),
-    expire: headerIndex(head, ['开卡结束时间', '有效期', '到期时间']),
-    remark: headerIndex(head, ['备注', '备注信息']),
-    plates: headerIndex(head, ['车牌号', '车牌']),
-    typeName: headerIndex(head, ['套餐名称', '卡种名称']),
-    paid: headerIndex(head, ['实收金额', '开卡金额', '实收']),
-    pay: headerIndex(head, ['收款方式', '支付方式'])
-  }
-  const get = (row, i, isDate) => (i >= 0 ? cellText(row[i], isDate) : '')
-
-  const map = new Map()
-  for (let i = headRow + 1; i < rows.length; i++) {
-    const row = rows[i] || []
-    const name = get(row, idx.name)
-    const phone = get(row, idx.phone).replace(/\D/g, '')
-    if (!name && !phone) continue
-    const key = phone || 'name:' + name
-    let entry = map.get(key)
-    if (!entry) {
-      entry = { name, phone, plates: [], cards: [] }
-      map.set(key, entry)
+    for (const r of plan.records) {
+      if (r.status === 'bad') continue
+      if (r.phone && exists.has(r.phone)) {
+        r.status = 'exists'
+        r.reason = '会员已存在，导入时跳过'
+      }
     }
-    const plateRaw = get(row, idx.plates)
-    const plates = plateRaw.split(/[\s,，、/／;；]+/).map((x) => x.trim().toUpperCase()).filter(Boolean)
-    for (const p of plates) if (entry.plates.indexOf(p) < 0) entry.plates.push(p)
-
-    const kindRaw = get(row, idx.kind)
-    const timesText = get(row, idx.times)
-    const balanceText = get(row, idx.balance)
-    const times = timesText && timesText !== '不限次' ? Math.max(0, Math.trunc(Number(timesText) || 0)) : 0
-    const balanceCents = balanceText ? toCents(balanceText) : 0
-    const giftCents = idx.gift >= 0 ? toCents(get(row, idx.gift) || '0') : 0
-
-    let kind = ''
-    if (kindRaw.indexOf('年卡') >= 0) kind = 'year'
-    else if (kindRaw.indexOf('储值') >= 0) kind = 'balance'
-    else if (kindRaw.indexOf('计次') >= 0) kind = times > 0 ? 'count' : ''
-    if (!kind && times > 0) kind = 'count'
-    if (!kind && balanceCents > 0) kind = 'balance'
-    if (!kind) continue
-
-    entry.cards.push({
-      kind,
-      times: kind === 'count' ? times : 0,
-      unlimited: kind === 'year',
-      balance_cents: kind === 'balance' ? balanceCents : 0,
-      gift_cents: giftCents,
-      opened_at: get(row, idx.opened, true) || nowText(),
-      expire_at: get(row, idx.expire, true),
-      remark: get(row, idx.remark),
-      card_type_name: get(row, idx.typeName),
-      paid_cents: idx.paid >= 0 ? Math.max(0, toCents(get(row, idx.paid) || '0') || 0) : 0,
-      pay_method: payCodeOf(get(row, idx.pay))
-    })
-  }
-  return Array.from(map.values())
+    plan.summary.exists = exists.size
+    plan.summary.peopleToCreate = Math.max(0, plan.entries.length - exists.size)
+    return plan
+  })
 }
 
 function payCodeOf(text) {
@@ -1706,7 +1661,8 @@ export const backup = {
 
 async function restoreFromXlsxBytes(bytes, label) {
   const rows = parseXlsx(bytes)
-  const entries = parseMemberSheet(rows)
+  // 备份里「只有会员资料没有卡」的行也要恢复，不能按旧数据导入的校验丢掉
+  const entries = parseMemberSheet(rows, { allowMemberOnly: true })
   if (!entries.length && rows.length <= 1) {
     fail('这份备份里还没有会员数据（是当天还没录会员时自动存的空备份），换一份再试')
   }
@@ -1860,11 +1816,17 @@ export const dataImport = {
   },
 
   // 直接读 xlsx（老系统导出的表格或本机备份文件都能用）
-  importXlsx(bytes) {
+  // opts: { sheetPath, headerRow, mapping, onlyRows }
+  importXlsx(bytes, opts = {}) {
     return run(async () => {
-      const rows = parseXlsx(bytes)
-      const entries = parseMemberSheet(rows)
-      if (!entries.length) fail('这个文件里没有会员数据，确认第一行是表头')
+      const o = opts || {}
+      const rows = o.sheetPath ? readSheetRows(bytes, o.sheetPath) : parseXlsx(bytes)
+      const entries = parseMemberSheet(rows, {
+        headerRow: o.headerRow,
+        mapping: o.mapping,
+        onlyRows: o.onlyRows
+      })
+      if (!entries.length) fail('没有可导入的会员：检查表头行、列对应，或勾选要导入的行')
       return await rebuildPeople(entries, { replace: false })
     })
   }

@@ -3,7 +3,6 @@
     <view class="brand">
       <image class="logo" src="/static/logo.png" mode="aspectFit" />
       <view class="name">{{ appName }}</view>
-      <view class="slogan">{{ initialized ? '输入密码，开始今天的生意' : '第一次使用，先设一个只有你知道的密码' }}</view>
     </view>
 
     <view class="panel">
@@ -148,9 +147,8 @@ function goRecover() {
   box-sizing: border-box;
 }
 .brand { padding: 150rpx 8rpx 56rpx; color: #fff; }
-.logo { width: 144rpx; height: 144rpx; border-radius: 32rpx; background: #fff; }
+.logo { width: 144rpx; height: 144rpx; border-radius: 32rpx; display: block; }
 .name { font-size: 56rpx; font-weight: 700; margin-top: 28rpx; letter-spacing: 2rpx; }
-.slogan { font-size: 27rpx; color: rgba(255, 255, 255, 0.82); margin-top: 10rpx; }
 
 .panel { background: #fff; border-radius: 28rpx; padding: 36rpx 32rpx 40rpx; box-shadow: 0 6rpx 32rpx rgba(16, 42, 84, 0.12); }
 .label { font-size: 27rpx; color: #6b7280; margin: 24rpx 0 12rpx; }

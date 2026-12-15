@@ -53,9 +53,9 @@
           </view>
         </view>
       </view>
-      <view class="card" v-else-if="matchedCards.length">
+      <view v-else-if="matchedCards.length">
         <view
-          class="card-row"
+          class="card pick-card"
           v-for="c in matchedCards"
           :key="c.id"
           :class="{ active: cardId === c.id }"
@@ -243,6 +243,9 @@ function next() {
 .card-row { display: flex; align-items: center; padding: 24rpx 4rpx; border-bottom: 2rpx solid #f1f4f8; }
 .card-row:last-child { border-bottom: none; }
 .card-row.active .bold { color: #1a6ff0; }
+.pick-card { display: flex; align-items: center; margin: 0 0 18rpx; padding: 26rpx 28rpx; }
+.pick-card.active { border: 2rpx solid #1a6ff0; background: #f2f7ff; }
+.pick-card.active .bold { color: #1a6ff0; }
 .right { text-align: right; margin-left: 16rpx; }
 
 .seg { display: flex; background: #eef1f5; border-radius: 16rpx; padding: 6rpx; }

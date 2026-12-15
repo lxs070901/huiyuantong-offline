@@ -55,7 +55,7 @@
 │   │   ├── backup.js         # 备份文件落盘 / 读取
 │   │   ├── lock.js           # 7 天密码锁的纯函数
 │   │   ├── schema.js         # 表结构与默认设置
-│   │   └── version.js        # 版本号与 BUILD_TAG
+│   │   └── version.js        # 应用版本号
 │   ├── static/logo.png
 │   └── manifest.json         # 应用名、appid、Android 配置、图标
 ├── dev-h5/                   # 开发期 H5 预览壳（可选）
@@ -81,7 +81,7 @@
 
 ## 版本核对
 
-`app/common/version.js` 里 `APP_VERSION` 是应用版本，`BUILD_TAG` 是给手机上核对版本用的标记（例如 `1214-0932`）。**每次改动都要更新 `BUILD_TAG`**，重新打包后看一眼「我的」页底部 `v0.0.1（1214-0932）`，确认装的是新包。
+`app/common/version.js` 里 `APP_VERSION` 是应用版本号，会显示在登录页和「我的」页底部。改完代码重新打包安装即可，旧包会直接覆盖。
 
 ## 已知限制
 

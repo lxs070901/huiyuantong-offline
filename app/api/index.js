@@ -1,7 +1,7 @@
 // 本地门面：页面原本调用 HTTP 接口，这里全部改成本地 store（离线、不联网）。
 // 返回值形状与 v1 后端保持一致，页面无需改动；失败时抛 Error(中文原因)，页面用 try/catch + toast 展示。
 import {
-  auth, shops, members, cardTypes, services, cards, cardBoard, transactions, stats, logs, settings, backup, dataImport
+  auth, shops, members, cardTypes, services, cards, cardBoard, transactions, stats, logs, settings, backup, dataImport, planImport
 } from '@/common/store'
 import { session, signIn, forgetLogin } from '@/common/session'
 
@@ -193,8 +193,12 @@ const api = {
   importEntries(entries) {
     return dataImport.importEntries(entries).then(pick)
   },
-  importXlsx(bytes) {
-    return dataImport.importXlsx(bytes).then(pick)
+  importXlsx(bytes, opts) {
+    return dataImport.importXlsx(bytes, opts).then(pick)
+  },
+  // 导入向导：解析 + 标出已存在的手机号，只出计划不写库
+  importPlan(rows, opts) {
+    return planImport(rows, opts).then(pick)
   },
   backupRemove(name) {
     return backup.remove(name).then(pick)
