@@ -6,6 +6,16 @@
 ![Platform](https://img.shields.io/badge/Platform-Android-3ddc84.svg)
 ![uni-app](https://img.shields.io/badge/uni--app-Vue%203-2b9939.svg)
 
+## 界面预览
+
+<p>
+  <img src="docs/screenshots/open-card.jpg" width="260" alt="会员开卡" />
+  <img src="docs/screenshots/member-detail.jpg" width="260" alt="会员详情" />
+  <img src="docs/screenshots/consume-card.jpg" width="260" alt="消费划卡" />
+</p>
+
+会员开卡 · 会员详情（卡包与最近流水）· 消费划卡（选项目 → 选卡 → 收款方式），截图为演示数据。
+
 ## 为什么是离线版
 
 - 数据只存手机本地（SQLite），没有任何服务器地址、没有业务网络请求，飞行模式下全流程可用；
