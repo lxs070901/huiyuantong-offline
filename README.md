@@ -34,8 +34,6 @@
 2. 连上安卓手机，菜单「运行 → 运行到手机或模拟器」（首次会装自定义基座）；
 3. 出正式包：「发行 → 原生 App-云打包」，需要 DCloud 账号；`manifest.json` 已配好 SQLite 模块与 Android 权限（无额外权限），应用图标在 `app/unpackage/res/`。
 
-> `dev-h5/` 是早期开发期的 H5 预览壳（Vite + uni-h5），依赖没装全、不参与打包，可以忽略或直接删掉。
-
 > `app/manifest.json` 的 `appid` 故意留空：第一次用 HBuilderX 打开会提示「appid 为空，是否重新获取」，
 > 用你自己的 DCloud 账号点一下生成即可。云打包和 Android Studio 离线打包都需要这个 appid，并且要绑定你自己的账号。
 
@@ -59,7 +57,6 @@
 │   │   └── version.js        # 应用版本号
 │   ├── static/logo.png
 │   └── manifest.json         # 应用名、appid、Android 配置、图标
-├── dev-h5/                   # 开发期 H5 预览壳（可选）
 ├── docs/设计文档.md           # 需求规格、表结构、数据层接口清单
 ├── .gitignore
 ├── LICENSE
@@ -71,6 +68,7 @@
 - 数据库：`_doc/carwash_local.db`（SQLite，App 私有目录），页面不直接碰 SQL。
 - 导出：生成 xlsx 清单（会员 + 名下卡），写 `_doc/carwash_backup/` 并另存一份到 `_downloads`，方便微信或文件管理器发出去；文件名 `会员通备份-YYYYMMDD-HHmm.xlsx`。
 - 自动快照：每天首次打开且已有会员时存一份 `会员通备份-YYYYMMDD-自动.xlsx`，保留最近 7 份。
+- ⚠️ 备份文件是明文 Excel，里面有全部会员的姓名、手机号、车牌和余额，**不要乱发**——不要发到群里、不要传不明网盘，只发给自己保存。
 - 导入恢复：以备份为准覆盖会员与卡，账号与密码保留，历史流水按开卡记录重建（原流水明细不还原）。**建议先用一份旧备份在另一台机器上走一遍再动真数据。**
 
 ## 外部 Excel 导入

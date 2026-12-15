@@ -2,7 +2,7 @@
     "name" : "洗车店会员",
     "appid" : "",
     "description" : "洗车店会员管理（纯离线，数据只存这台手机）",
-    "versionName" : "0.0.1",
+    "versionName" : "1.0.1",
     "versionCode" : "100",
     "transformPx" : false,
     "app-plus" : {

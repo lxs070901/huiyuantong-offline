@@ -3,7 +3,7 @@
     <view class="card hero">
       <view class="tiny muted">上次导出备份</view>
       <view class="big">{{ status.last_export_at || '还没有导出过' }}</view>
-      <view class="tiny muted">导出的是一份 Excel（.xlsx），可以在手机或电脑上直接用 Excel / WPS 打开核对</view>
+      <view class="tiny muted">导出的是一份 Excel（.xlsx），可以在手机或电脑上直接用 Excel / WPS 打开核对。⚠️ 里面有全部会员的姓名、手机号、车牌和余额，不要乱发，只发给自己保存</view>
       <view class="btn-primary" style="margin-top: 28rpx" @tap="doExport">{{ exporting ? '正在导出…' : '立即导出备份' }}</view>
     </view>
 
